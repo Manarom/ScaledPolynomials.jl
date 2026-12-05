@@ -4,8 +4,11 @@ module ScaledPolynomials
     import Base.Broadcast: broadcastable
 
     export BernsteinSymPoly, StandPoly , LegPoly , ChebPoly , ScaledPolynomial , AbstractPoly , VanderMatrix
+    export BSplinePoly, basis_values
 
     export polyfit!, polyfit, polyfit_unscaled!, polyfit_unscaled, vander
+    export eval_with_coeffs
+    export coefficient_gradient
     
     
     const LEFT_SCALER = -1.0
@@ -15,6 +18,28 @@ module ScaledPolynomials
     left_scaler() = LEFT_SCALER
     right_scaler() = RIGHT_SCALER
     abstract type AbstractPoly{P,V,T} end
+
+    """
+        BSplinePoly(basis, coefficients)
+
+    Store a B-spline basis and its full coefficient vector. Construct `basis`
+    with BSplineKit and load the `BSplineKit` package to activate evaluation,
+    derivative, and Vandermonde methods for this type.
+    """
+    struct BSplinePoly{B,C<:AbstractVector}
+        basis::B
+        coeffs::C
+        function BSplinePoly(basis::B, coefficients::C) where {B,C<:AbstractVector}
+            length(basis) == length(coefficients) || throw(DimensionMismatch(
+                "basis has $(length(basis)) functions, but received $(length(coefficients)) coefficients"))
+            new{B,C}(basis, coefficients)
+        end
+    end
+
+    coeffs(p::BSplinePoly) = p.coeffs
+    parnumber(p::BSplinePoly) = length(p.coeffs)
+    Base.copy(p::BSplinePoly) = BSplinePoly(p.basis, copy(p.coeffs))
+    broadcastable(p::BSplinePoly) = Ref(p)
     """
     derivative_coefficients(::T) where T <: AbstractPoly
 
@@ -130,6 +155,68 @@ const POLY_NAMES_TYPES_DICT = Base.ImmutableDict(
     (sp::ScaledPolynomial)(x) = eval_poly(sp, x)
     eval_poly(p::ScaledPolynomial, x)   = scale_x_to_ξ(x, p) |> p.poly
     eval_scaled_poly(p::ScaledPolynomial, x, xmin, xmax) =  eval_scaled_poly(p.poly , x , xmin , xmax)
+
+    """
+        basis_values(p, x)
+
+    Return `(indices, values)` for the basis functions contributing at `x`.
+    `values[j]` corresponds to coefficient `indices[j]`. Global polynomial
+    bases return all indices; local bases such as B-splines may return only the
+    nonzero local support.
+    """
+    function basis_values(p::AbstractPoly, x)
+        n = parnumber(p)
+        return (indices=1:n, values=ntuple(i -> eval_monomial(p, i - 1, x), n))
+    end
+
+    basis_values(p::ScaledPolynomial, x) = basis_values(p.poly, scale_x_to_ξ(x, p))
+
+    """
+        coefficient_gradient(p, x)
+
+    Return the gradient of the polynomial value at `x` with respect to its
+    coefficients. The returned vector contains the basis values in coefficient
+    order, so it is also the derivative of `eval_with_coeffs(p, coefficients, x)`
+    with respect to `coefficients`.
+
+    For a `ScaledPolynomial`, `x` is mapped to the polynomial's reference
+    interval before the basis values are evaluated.
+    """
+    function coefficient_gradient(p::Union{AbstractPoly,ScaledPolynomial,BSplinePoly}, x)
+        basis = basis_values(p, x)
+        gradient = fill(zero(sum(basis.values)), parnumber(p))
+        @inbounds for j in eachindex(basis.values)
+            gradient[basis.indices[j]] = basis.values[j]
+        end
+        return gradient
+    end
+
+    """
+        eval_with_coeffs(p, new_coeffs, x)
+
+    Evaluate `p` at `x` using `new_coeffs` instead of the coefficients stored in
+    `p`. The coefficient vector must have the same length as the polynomial's
+    coefficient vector. Its element type is preserved by the evaluation, so
+    `new_coeffs` may contain values such as `ForwardDiff.Dual` without changing
+    or mutating `p`.
+
+    For a `ScaledPolynomial`, `x` is first mapped to the polynomial's reference
+    interval. The method uses [`basis_values`](@ref), so local bases only need
+    to evaluate functions with nonzero support at `x`.
+    """
+    function eval_with_coeffs(p::Union{AbstractPoly,ScaledPolynomial,BSplinePoly}, new_coeffs::AbstractVector, x)
+        n = parnumber(p)
+        length(new_coeffs) == n || throw(DimensionMismatch(
+            "expected $n coefficients, received $(length(new_coeffs))"))
+        basis = basis_values(p, x)
+        isempty(basis.values) && return zero(eltype(new_coeffs))
+
+        value = zero(new_coeffs[first(basis.indices)] * first(basis.values))
+        @inbounds for j in eachindex(basis.values)
+            value += new_coeffs[basis.indices[j]] * basis.values[j]
+        end
+        return value
+    end
 
     left_scaler(p::ScaledPolynomial) = p.xmin
     right_scaler(p::ScaledPolynomial) = p.xmax
@@ -363,16 +450,17 @@ function polyfit!(p::AnyPoly{N , T}, x::V , y::V) where { V <:AbstractVector{D} 
 Function to fill the matrix V columns from polynomial 
 with argument vector xi 
 """
-    function _fill_vander!(V, poly_obj::AnyPoly{N , T} , xi::Union{AbstractVector{D} , NTuple{NX , D}}) where {NX , N,  D , T}
-        @assert size(V,2) == N "wrong size"
+    function _fill_vander!(V, poly_obj, xi::Union{AbstractVector{D} , NTuple{NX , D}}) where {NX , D}
+        n = parnumber(poly_obj)
+        @assert size(V,2) == n "wrong size"
         @assert size(V,1) == length(xi) "wrong size"
-        VW = @views eachcol(V)
-        fill!(poly_obj,zero(D))
-        @inbounds for (i,col) ∈ enumerate(VW)
-            coeffs(poly_obj)[i] = one(T)                             
-            @. col = poly_obj(xi)
-            coeffs(poly_obj)[i] = zero(T)
-        end  
+        @inbounds for (row, x) in enumerate(xi)
+            fill!(view(V, row, :), zero(eltype(V)))
+            basis = basis_values(poly_obj, x)
+            for j in eachindex(basis.values)
+                V[row, basis.indices[j]] = basis.values[j]
+            end
+        end
         return V
     end
     

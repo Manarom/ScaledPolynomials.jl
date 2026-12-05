@@ -24,6 +24,22 @@ end
 
 eval_poly(ch::ChebPoly, x) = eval_scaled_poly(ch,x,left_scaler(),right_scaler())
 
+function eval_scaled_monomial(::ChebPoly, degree::Int, x, a, b)
+    ξ = 2 * (x - a) / (b - a) - 1
+    degree == 0 && return one(x)
+    degree == 1 && return ξ
+    tm2 = one(x)
+    tm1 = ξ
+    @inbounds for k in 2:degree
+        tm = 2ξ * tm1 - tm2
+        tm2, tm1 = tm1, tm
+    end
+    return tm1
+end
+
+eval_monomial(p::ChebPoly, degree::Int, x) =
+    eval_scaled_monomial(p, degree, x, left_scaler(p), right_scaler(p))
+
 derivative_coefficients(p::ChebPoly)  = derivative_coefficients_scaled(p,left_scaler(),right_scaler())
 
 function derivative_coefficients_scaled(p::ChebPoly{N,T}, a , b) where {N,T}

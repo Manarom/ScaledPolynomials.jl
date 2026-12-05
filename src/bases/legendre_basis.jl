@@ -54,6 +54,22 @@ end
 
 eval_poly(p::LegPoly, x) = eval_scaled_poly(p, x, left_scaler(),right_scaler())
 
+function eval_scaled_monomial(::LegPoly, degree::Int, x, a, b)
+    ξ = 2 * (x - a) / (b - a) - 1
+    degree == 0 && return one(x)
+    degree == 1 && return ξ
+    pm2 = one(x)
+    pm1 = ξ
+    @inbounds for k in 2:degree
+        pm = ((2k - 1) * ξ * pm1 - (k - 1) * pm2) / k
+        pm2, pm1 = pm1, pm
+    end
+    return pm1
+end
+
+eval_monomial(p::LegPoly, degree::Int, x) =
+    eval_scaled_monomial(p, degree, x, left_scaler(p), right_scaler(p))
+
 function derivative_coefficients(p::LegPoly{N,T}) where {N,T}
     s =  scale_span()/2.0
     b = zeros(MVector{N - 1, T})

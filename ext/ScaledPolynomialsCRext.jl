@@ -7,41 +7,9 @@ const SP = ScaledPolynomials
 
 function _coeff_tangent(p::SP.AbstractPoly, x)
     n = SP.parnumber(p)
-    b = ntuple(i -> _basis_value(p, i - 1, x), n)
+    b = ntuple(i -> SP.eval_monomial(p, i - 1, x), n)
     return b
 end
-
-_basis_value(p::SP.StandPoly, i::Int, x) = x^i
-
-function _basis_value(p::SP.ChebPoly, i::Int, x)
-    i == 0 && return one(typeof(x))
-    i == 1 && return x
-    tm2 = one(typeof(x))
-    tm1 = x
-    @inbounds for k in 2:i
-        tm = 2x * tm1 - tm2
-        tm2, tm1 = tm1, tm
-    end
-    return tm1
-end
-
-function _basis_value(p::SP.LegPoly, i::Int, x)
-    i == 0 && return one(typeof(x))
-    i == 1 && return x
-    pm2 = one(typeof(x))
-    pm1 = x
-    @inbounds for k in 2:i
-        pm = ((2k - 1) * x * pm1 - (k - 1) * pm2) / k
-        pm2, pm1 = pm1, pm
-    end
-    return pm1
-end
-
-_basis_value(p::Union{SP.BernsteinSymPoly,SP.BernsteinPoly}, i::Int, x) =
-    SP.eval_monomial(p, i, x)
-
-_basis_value(p::SP.TrigPoly, i::Int, x) =
-    SP.eval_monomial(p, i, x)
 
 function _poly_tangent(p::SP.AbstractPoly, coeff_tangent)
     return Tangent{typeof(p)}(; coeffs=coeff_tangent)

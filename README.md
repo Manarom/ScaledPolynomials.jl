@@ -26,6 +26,22 @@ using Pkg
 Pkg.add(url="https://github.com/Manarom/ScaledPolynomials.jl.git")
 ```
 
+### B-splines with BSplineKit
+
+`BSplineKit` is an optional dependency. Load it alongside `ScaledPolynomials` to activate the `BSplinePoly` integration.
+
+```julia
+using ScaledPolynomials, BSplineKit
+
+basis = BSplineBasis(BSplineOrder(4), range(0.0, 10.0; length=8))
+coefficients = zeros(length(basis))
+p = BSplinePoly(basis, coefficients)
+
+value = p(4.5)
+gradient = coefficient_gradient(p, 4.5)
+dp_dT = ScaledPolynomials.derivative(p)(4.5)
+```
+
 ### Quick Start
 
 ```julia
