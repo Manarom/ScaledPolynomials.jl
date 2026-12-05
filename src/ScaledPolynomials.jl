@@ -107,18 +107,18 @@ const POLY_NAMES_TYPES_DICT = Base.ImmutableDict(
     Base.copy(p::AbstractPoly) = typeof(p)(p.coeffs)
     # derivatives StandardBasis
 
-    struct ScaledPolynomial{Ptype,T} 
+    struct ScaledPolynomial{Ptype,Xmin,Xmax}
         poly::Ptype
-        xmin::T
-        xmax::T
-        function ScaledPolynomial(::Type{PolyType}, coeffs::Union{NTuple{P,T}, AbstractVector{T}}, xmin::T, xmax::T) where {PolyType <: AbstractPoly, P,T}
+        xmin::Xmin
+        xmax::Xmax
+        function ScaledPolynomial(::Type{PolyType}, coeffs::Union{NTuple{P,T},AbstractVector{T}}, xmin::Xmin, xmax::Xmax) where {PolyType <: AbstractPoly,P,T,Xmin,Xmax}
             poly = PolyType(coeffs)
             Ptype = typeof(poly)
             @assert xmin < xmax "xmin must be smaller than xmax"
-            new{Ptype,T}(poly,xmin,xmax)
+            new{Ptype,Xmin,Xmax}(poly,xmin,xmax)
         end
-        ScaledPolynomial(p::P ; xmin = left_scaler(), xmax = right_scaler()) where P <: AbstractPoly{N,T} where {N,T} = 
-                new{P,T}(p, xmin, xmax)
+        ScaledPolynomial(p::P; xmin = left_scaler(), xmax = right_scaler()) where {P <: AbstractPoly} =
+            new{P,typeof(xmin),typeof(xmax)}(p,xmin,xmax)
     end
     
 
@@ -167,7 +167,7 @@ const POLY_NAMES_TYPES_DICT = Base.ImmutableDict(
     scale_ξ_to_x(ξ, p::ScaledPolynomial) = scale_ξ_to_x(ξ, p.xmin, p.xmax)
 
 
-    const AnyPoly{N , T , V}  = Union{ScaledPolynomial{<: AbstractPoly{N , T, V}} , AbstractPoly{N , T , V}} 
+    const AnyPoly{N,T,V} = Union{ScaledPolynomial{<:AbstractPoly{N,T,V},<:Any,<:Any},AbstractPoly{N,T,V}}
     """
         scale_x_to_ξ(x::AbstractVector)
 

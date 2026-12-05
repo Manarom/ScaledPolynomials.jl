@@ -4,15 +4,15 @@
 Evaluates Bernstein polynomial k'th monomial value for x the index of the monomial
 goes from ``0 to D - 1`` where D is the number of coefficients
 """
-function eval_scaled_monomial(::BernsteinSymPoly{D,S}, k::Int, x::T, a::T, b::T) where {D,S,T}
+function eval_scaled_monomial(::Union{BernsteinSymPoly{D,S},BernsteinPoly{D,S}}, k::Int, x::X, a::A, b::B) where {D,S,X,A,B}
 
     @inbounds begin
-        R = promote_type(T, S)
-        binom = binomial(D - 1, k) #R(p.binoms[k + 1]) #binomial(N - 1, i)
-        s = b - a 
-        u = R((b - x) / s)  # 
+        R = promote_type(S, X, A, B)
+        binom = binomial(D - 1, k)
+        s = b - a
+        u = R((b - x) / s)
         v = R((x - a) / s)
-       
+
         upow = one(R)
         @simd for _ in 1:(D - 1 - k)
             upow *= u
@@ -21,7 +21,7 @@ function eval_scaled_monomial(::BernsteinSymPoly{D,S}, k::Int, x::T, a::T, b::T)
         @simd for _ in 1:k
             vpow *= v
         end
-        
+
         return binom * upow * vpow
     end
 end
@@ -44,24 +44,24 @@ end
 bern_max_locations(p::BernsteinSymPoly{N}) where {N} = [bern_max(p,i)[2] for i in 0 : N-1]
 bern_max_values(p::BernsteinSymPoly{N}) where {N} = [bern_max(p,i)[1] for i in 0 : N-1]
 
-function eval_scaled_poly_old_version(poly::Union{BernsteinSymPoly{N,S},BernsteinPoly{N,S}},x::T,a::T,b::T) where {N,T,S}
-    R = promote_type(S, T)
-    t = R( (x - a) / (b - a) )
+function eval_scaled_poly_old_version(poly::Union{BernsteinSymPoly{N,S},BernsteinPoly{N,S}}, x::X, a::A, b::B) where {N,S,X,A,B}
+    R = promote_type(S, X, A, B)
+    t = R((x - a) / (b - a))
     _one_m_t = one(R) - t
-    beta = MVector{N,R}(poly.coeffs)  # values in this vector are overridden
+    beta = MVector{N,R}(poly.coeffs)
     @inbounds for j in 1 : (N - 1)
         for k in 1 : (N - j)
-            beta[k] = beta[k] * _one_m_t  + beta[k + 1] * t
+            beta[k] = beta[k] * _one_m_t + beta[k + 1] * t
         end
     end
     return beta[1]
 end
 
-@inline function eval_scaled_poly(poly::Union{BernsteinSymPoly{N,S},BernsteinPoly{N,S}}, x::T, a::T, b::T) where {N,T,S}
-    R = promote_type(S, T)
+@inline function eval_scaled_poly(poly::Union{BernsteinSymPoly{N,S},BernsteinPoly{N,S}}, x::X, a::A, b::B) where {N,S,X,A,B}
+    R = promote_type(S, X, A, B)
     t = R((x - a) / (b - a))
     _1_t = one(R) - t
-    coeffs = SVector{N, R}(poly.coeffs)
+    coeffs = SVector{N,R}(poly.coeffs)
     return _de_casteljau_recursive(coeffs, t, _1_t)
 end
 
@@ -77,8 +77,8 @@ end
 # BernsteinPoly   is a classical Bernstein basis scaled from 0 to  1
 left_scaler(::BernsteinPoly) = 0.0
 right_scaler(::BernsteinPoly) = 1.0
-(p:: BernsteinSymPoly{N,T})(x::T)  where {N,T} = eval_scaled_poly(p, x, T(left_scaler(p)),T(right_scaler(p)))
-(p:: BernsteinPoly{N,T})(x::T) where {N,T} = eval_scaled_poly(p, x, T(left_scaler(p)),T(right_scaler(p)))
+(p::BernsteinSymPoly)(x) = eval_scaled_poly(p, x, left_scaler(p), right_scaler(p))
+(p::BernsteinPoly)(x) = eval_scaled_poly(p, x, left_scaler(p), right_scaler(p))
 derivative_coefficients_scaled(p::BB,a,b) where {BB <: Union{BernsteinSymPoly{N,T},BernsteinPoly{N,T}}} where {N,T} = ntuple(i -> (N - 1)*(p.coeffs[i + 1] - p.coeffs[i])/(b - a), N - 1)
 derivative_coefficients(p::BB)  where {BB <: Union{BernsteinSymPoly{N,T},BernsteinPoly{N,T}}} where {N,T} = derivative_coefficients_scaled(p,left_scaler(p), right_scaler(p))
 

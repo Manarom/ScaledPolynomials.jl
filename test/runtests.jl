@@ -4,6 +4,8 @@ using StaticArrays, Test, BenchmarkTools, LinearAlgebra, Test
 using Polynomials
 using SpecialPolynomials
 using LegendrePolynomials
+using ChainRulesCore
+include("../ext/ScaledPolynomialsCRext.jl")
 
 
 show_title(st) = begin 
@@ -111,4 +113,33 @@ is_show_benchmarks = get(ENV, "CI" ,"false") == "false"
 
         end
         println("-------------------------------------")
+end
+
+@testset "ChainRulesCore" begin
+    for P in (ScaledPolynomials.BernsteinSymPoly, ScaledPolynomials.BernsteinPoly)
+        p = P((1.0, 2.0, 3.0))
+        dp = Tangent{typeof(p)}(; coeffs=(1.0, 0.0, 0.0))
+
+        y, dy = ChainRulesCore.frule((dp, 1.0), p, 0.25)
+        @test y ≈ p(0.25)
+        @test dy ≈ 1.0 * ScaledPolynomials.derivative(p)(0.25) +
+                    1.0 * (ScaledPolynomials.eval_monomial(p, 0, 0.25))
+
+        y, pullback = ChainRulesCore.rrule(p, 0.25)
+        dp_out, dx = pullback(1.0)
+        @test y ≈ p(0.25)
+        @test dx ≈ ScaledPolynomials.derivative(p)(0.25)
+
+        sp = ScaledPolynomials.ScaledPolynomial(P, (1.0, 2.0, 3.0), -2.0, 4.0)
+        dsp = Tangent{typeof(sp)}(; poly=Tangent{typeof(sp.poly)}(; coeffs=(1.0, 0.0, 0.0)), xmin=ZeroTangent(), xmax=ZeroTangent())
+
+        y_scaled, dy_scaled = ChainRulesCore.frule((dsp, 1.0), sp, 0.25)
+        @test y_scaled ≈ sp(0.25)
+        @test isfinite(dy_scaled)
+
+        y_scaled, pullback_scaled = ChainRulesCore.rrule(sp, 0.25)
+        dsp_out, dx_scaled = pullback_scaled(1.0)
+        @test y_scaled ≈ sp(0.25)
+        @test isfinite(dx_scaled)
+    end
 end

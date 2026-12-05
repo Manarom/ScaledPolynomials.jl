@@ -15,6 +15,7 @@ The main goal is to eliminate manual coordinate mapping between your working ran
 (check tests for performance comparison).
 * **Bases**: Supports Chebyshev (`ChebPoly`), Legendre (`LegPoly`), Bernstein, Standard, and Trigonometric polynomials.
 * **Utilities**: Quick derivative computation and basic `polyfit` via Vandermonde matrices.
+* **autodiff**: Autodifferenctiation support thtough type promotion and  `ChainFulesCore`
 
 ### Installation
 
