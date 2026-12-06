@@ -1,6 +1,6 @@
 name = "ScaledPolynomials"
 uuid = "d11bbabd-dab6-4367-9c65-d486568a54a8"
-version = "0.1.0"
+version = "0.2.0"
 authors = ["Roman Mironov"]
 
 [workspace]
