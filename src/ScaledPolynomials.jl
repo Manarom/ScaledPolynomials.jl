@@ -17,6 +17,8 @@ module ScaledPolynomials
     scale_span() = RIGHT_SCALER - LEFT_SCALER
     left_scaler() = LEFT_SCALER
     right_scaler() = RIGHT_SCALER
+
+    
     abstract type AbstractPoly{P,V,T} end
 
     """
@@ -26,7 +28,7 @@ module ScaledPolynomials
     with BSplineKit and load the `BSplineKit` package to activate evaluation,
     derivative, and Vandermonde methods for this type.
     """
-    struct BSplinePoly{B,C<:AbstractVector}
+    struct BSplinePoly{B , C<:AbstractVector}
         basis::B
         coeffs::C
         function BSplinePoly(basis::B, coefficients::C) where {B,C<:AbstractVector}
@@ -54,7 +56,7 @@ Fills in-place the vector polynomial coefficients derivative
 
 """
 function derivative_coefficients!(a::AbstractVector{T}, poly::P) where {T, P <: AbstractPoly{N,T}} where {N}
-    copyto!(a,derivative_coefficients(poly))
+    copyto!(a , derivative_coefficients(poly))
 end
 
 """
@@ -101,8 +103,9 @@ const POLY_NAMES_TYPES_DICT = Base.ImmutableDict(
         @eval  function $_PolyType(x::AbstractVector{T}) where T 
                     N = length(x)
                     $_PolyType(SVector{N}(x))
-                end
-        @eval (::Type{$_PolyType{N,T}})(x::StaticVector{N,T})  where {N,T} = $_PolyType(x)
+                end       
+        @eval (::Type{$_PolyType{N,T}})(x::Union{StaticVector{N,T} , NTuple{N,T}})  where {N,T} = $_PolyType(x)
+        @eval (::Type{$_PolyType{T}})(x::Union{StaticVector{N,T} , NTuple{N,T}})  where {N,T} = $_PolyType(x)
         @eval (::Type{$_PolyType{N,T}})()  where {N,T} = $_PolyType(ntuple(_->zero(T),N))
         @eval function (::Type{$_PolyType{N,T}})(x::AbstractVector{T})  where {N,T}
                 @assert N == length(x) "Incorrect vector size"
@@ -145,7 +148,7 @@ const POLY_NAMES_TYPES_DICT = Base.ImmutableDict(
         ScaledPolynomial(p::P; xmin = left_scaler(), xmax = right_scaler()) where {P <: AbstractPoly} =
             new{P,typeof(xmin),typeof(xmax)}(p,xmin,xmax)
     end
-    
+    const AnyPoly{N,T,V} = Union{ScaledPolynomial{<:AbstractPoly{N,T,V},<:Any,<:Any},AbstractPoly{N,T,V}}
 
             """
         (sp::ScaledPolynomial{P,T})(x::T) where {P,T}
@@ -164,9 +167,11 @@ const POLY_NAMES_TYPES_DICT = Base.ImmutableDict(
     bases return all indices; local bases such as B-splines may return only the
     nonzero local support.
     """
-    function basis_values(p::AbstractPoly, x)
-        n = parnumber(p)
-        return (indices=1:n, values=ntuple(i -> eval_monomial(p, i - 1, x), n))
+    function basis_values(p::AbstractPoly{N}, x) where N
+        return (indices=1:N, values=ntuple(N) do i 
+                                                 eval_monomial(p, i - 1, x)
+                                              end
+            )
     end
 
     basis_values(p::ScaledPolynomial, x) = basis_values(p.poly, scale_x_to_ξ(x, p))
@@ -182,15 +187,47 @@ const POLY_NAMES_TYPES_DICT = Base.ImmutableDict(
     For a `ScaledPolynomial`, `x` is mapped to the polynomial's reference
     interval before the basis values are evaluated.
     """
-    function coefficient_gradient(p::Union{AbstractPoly,ScaledPolynomial,BSplinePoly}, x)
+    function coefficient_gradient(p::Union{AbstractPoly,ScaledPolynomial,BSplinePoly}, x::Number)
         basis = basis_values(p, x)
-        gradient = fill(zero(sum(basis.values)), parnumber(p))
+        gradient = fill(zero(eltype(basis.values)), parnumber(p))
         @inbounds for j in eachindex(basis.values)
             gradient[basis.indices[j]] = basis.values[j]
         end
         return gradient
     end
-
+    function coefficient_gradient!(g::AbstractVector{T} , p::Union{AbstractPoly,ScaledPolynomial,BSplinePoly}, x::Number) where T
+        basis = basis_values(p, x)
+        @assert length(g) == parnumber(p) "gradient vector must have the same length as the polynomial's coefficient vector"
+        @inbounds for j in eachindex(basis.values)
+            g[basis.indices[j]] = T(basis.values[j])
+        end
+        return g
+    end
+    function coefficient_jacobian!(J::AbstractMatrix{Q} , p::AnyPoly{N , T }, 
+                                            x::AbstractVector) where {Q , N , T}
+        # this not gonna work on splines 
+        @assert size(J, 1) == length(x) "Jacobian matrix must have the same number of rows as the length of x"
+        @assert size(J, 2) == N "Jacobian matrix must have the same number of columns as the polynomial's coefficient vector"
+        @inbounds for ii in eachindex(x)
+                    for j in 1:N
+                        J[ii, j] = eval_monomial(p, j - 1, x[ii])
+                    end
+                end
+        return J
+    end
+    function coefficient_jacobian( p::AnyPoly{N , T }, 
+                                            x::AbstractVector{Q}) where {Q , N , T}
+        # this not gonna work on splines 
+        J = similar(x, Q, length(x), N) 
+        return coefficient_jacobian!(J, p, x)
+    end
+    function coefficient_jacobian(p::AnyPoly{N, T}, x::SVector{M, Q}) where {N, T, M, Q}
+        vals = ntuple(Val(N * M)) do i
+             ii , j = Tuple(CartesianIndices((M, N))[i])
+            eval_monomial(p, j - 1, x[ii])
+        end
+        return SMatrix{M, N}(vals)
+    end
     """
         eval_with_coeffs(p, new_coeffs, x)
 
@@ -232,7 +269,7 @@ const POLY_NAMES_TYPES_DICT = Base.ImmutableDict(
     end
 
     function derivative!(p_der::ScaledPolynomial, p::ScaledPolynomial)
-            (p_der.xmin == left_scaler(p) && p_der.xmax == right_scaler(p))|| error("polynomials must be of the same scaling")
+            (left_scaler(p_der) == left_scaler(p) && right_scaler(p_der) == right_scaler(p))|| error("polynomials must be of the same scaling")
             span = scale_span_ξ_by_x(p)
             derivative!(p_der.poly, p.poly)
             p_der.poly.coeffs .*= span
@@ -360,7 +397,7 @@ function polyfit!(p::AnyPoly{N , T}, x::V , y::V) where { V <:AbstractVector{D} 
 
     vander(p::AnyPoly{N,T} , x::AbstractVector{D}) where {N, D ,T}= begin 
             M = length(x)
-            Vand = Matrix{D}(undef, M, N)
+            Vand = similar(x , (M , N))#Matrix{D}(undef, M, N)
             _fill_vander!(Vand , p , x)    
             return Vand
     end
@@ -414,8 +451,8 @@ function polyfit!(p::AnyPoly{N , T}, x::V , y::V) where { V <:AbstractVector{D} 
 
     """
     function VanderMatrix(x::Union{StaticVector{N , T} , NTuple{N , T}},
-                        poly_obj::P #  e.g. BernsteinSymPoly{CN , DT} of ScaledPolynomial{BernsteinSymPoly{CN , DT} } 
-                        ) where {N, T, P <:AnyPoly{CN , DT}}  where {CN , DT}
+                                                poly_obj::P #  e.g. BernsteinSymPoly{CN , DT} of ScaledPolynomial{BernsteinSymPoly{CN , DT} } 
+                                                ) where {N, T, P <:AnyPoly{CN , DT}}  where {CN , DT}
                 # N - number of rows, CN - number of columns
                 @assert N >= CN "Degree of polynomial must be less or equal the length og x"
                 (_xi,x_first,x_last) = scale_x_to_ξ(x)
@@ -455,12 +492,12 @@ with argument vector xi
         @assert size(V,2) == n "wrong size"
         @assert size(V,1) == length(xi) "wrong size"
         @inbounds for (row, x) in enumerate(xi)
-            fill!(view(V, row, :), zero(eltype(V)))
-            basis = basis_values(poly_obj, x)
-            for j in eachindex(basis.values)
-                V[row, basis.indices[j]] = basis.values[j]
-            end
-        end
+                        fill!(view(V, row, :), zero(eltype(V)))
+                        basis = basis_values(poly_obj, x)
+                        for j in eachindex(basis.values)
+                            V[row, basis.indices[j]] = basis.values[j]
+                        end
+                  end
         return V
     end
     

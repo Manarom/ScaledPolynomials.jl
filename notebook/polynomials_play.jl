@@ -1,5 +1,5 @@
 ### A Pluto.jl notebook ###
-# v0.20.24
+# v1.1.0
 
 using Markdown
 using InteractiveUtils
@@ -17,19 +17,34 @@ macro bind(def, element)
 end
 
 # ╔═╡ d20e7502-fa03-4448-84f4-dc46acf52c9b
-try 
-	using ScaledPolynomials
-	using Plots,StaticArrays,Interpolations,  PlutoUI, LinearAlgebra, PrettyTables, Optimization,OptimizationOptimJ
-catch notfound 
+begin 
 	import Pkg 
 	Pkg.activate(@__DIR__())
 	Pkg.instantiate()
+	using Revise
 	using ScaledPolynomials
 	using Plots,StaticArrays,Interpolations,  PlutoUI, LinearAlgebra, PrettyTables, Optimization,OptimizationOptimJL
+	using CustomPlutoFunctions
+	using ForwardDiff , Zygote , BenchmarkTools
 end
 
 # ╔═╡ 14fe8399-7d59-4382-bc53-6e9ae4c05a8c
 PlutoUI.TableOfContents(indent=true, depth=4, aside=true)
+
+# ╔═╡ 24becef7-fcad-47a8-8d89-d8641a31738b
+plot_common_args = (grid = true, gridlinewidth=3, gridstyle = :dot,minorgrid=true, box = :on, linewidth = 3);
+
+# ╔═╡ 04cafd89-4250-4a12-a370-b381b5ede2b7
+html"""
+<style>
+.plutoui-rangeslider {
+		width : 100%;
+}
+</style>
+"""
+
+# ╔═╡ a9906b0b-2462-46f8-81da-d82bd3ef3265
+SP = ScaledPolynomials
 
 # ╔═╡ f240500d-1198-49f7-b043-beea86a248c7
 md"""
@@ -93,12 +108,12 @@ md"Initial function polynomial degree $(@bind polydegree Select(0:30,default = 3
 
 # ╔═╡ 81edb295-c20f-47a9-8a6f-d21e475df6a9
 begin 
-	NPOINTS = 80
+	NPOINTS = 50
 	x = SVector{NPOINTS}(collect(range(-1,1,NPOINTS)));
 	PolyType =  ScaledPolynomials.SUPPORTED_POLYNOMIAL_TYPES[poly_type]{polydegree + 1,Float64}
 	V =  ScaledPolynomials.VanderMatrix(x,PolyType())
 	Vbern =  ScaledPolynomials.VanderMatrix(x,ScaledPolynomials.BernsteinSymPoly{polydegree + 1,Float64}())
-end
+end;
 
 # ╔═╡ 0dbf180e-8b27-4be7-8747-e424f37e2e50
 md" Show infilled ? $(@bind isinfilled CheckBox(default = true))"
@@ -109,7 +124,7 @@ The following figure shows basis functions (Vandermonde matrix columns) for poly
 """
 
 # ╔═╡ c6dfdffe-8dd7-4264-9b75-c435c5bbf941
-plot(V,infill= isinfilled, title = "Basis functions for $(poly_type) polynomial bassis")
+plot(V; plot_common_args..., infill= isinfilled, title = "Basis functions for $(poly_type) polynomial bassis")
 
 # ╔═╡ e243649b-b920-4ca3-b2f3-6e9b5ada13c9
 md"""
@@ -163,7 +178,7 @@ md" ``\Sigma_{i,j} V[i,j] =`` $(sum(Vbern.v))
 Is the summation of B Vandermonde matrix over all values for x with $(length(x))  points (equals to the number of x - points)"
 
 # ╔═╡ 3280488d-efef-4833-ae37-6ea534f50df4
-plot([sum(c) for c in  eachcol(Vbern.v)],label=nothing, marker = :diamond, title = " Σ of V columns vs column index")
+plot([sum(c) for c in  eachcol(Vbern.v)];plot_common_args...,label=nothing, marker = :diamond, title = " Σ of V columns vs column index")
 
 # ╔═╡ facb5dae-3ee9-4380-8c92-0e94c93c84bc
 md"""
@@ -181,50 +196,21 @@ Bernstein polynomial approximation coefficients:
 
 """
 
-# ╔═╡ 56554cd8-e858-43d8-b6ef-7593d044920c
-
-@bind  a PlutoUI.combine() do Child
-	md"""
+# ╔═╡ 9b739a11-d8db-4ac5-8ca0-3c564f171431
+begin 
+md"""
+	
 	Coefficients of f(x) function, ``f(x) = \Sigma_{k=0}^{n} a_k\phi_k^n``, where n=$(polydegree) and ``\phi_k^n`` are the basis functions for $(poly_type) basis
 	
-	``a_0`` = $(
-		Child(Slider(-1:0.001:1,default=0.3,show_value = true))
-	) \
-	``a_1`` = $(
-		Child(Slider(-1:0.001:1,default=0.1,show_value = true))
-	)\
-	``a_2`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
-	``a_3`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
-	``a_4`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
-	``a_5`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
-	``a_6`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
-	``a_7`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
-	``a_8`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
-	``a_9`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
-	``a_{10}`` = $(
-		Child(Slider(-1:0.001:1,default=0.2,show_value = true))
-	)\
 	"""
 end
 
+# ╔═╡ 26c7cb69-1f1d-4d53-a8b9-62b25619f440
+@bind a CustomPlutoFunctions.multi_values(Slider , ntuple(i->Symbol("a$(i)") , polydegree +1)
+,default_values  = ntuple(_->-1:0.001:1 , polydegree +1), defaults=ntuple(_->0.2 , polydegree +1),show_value = true , title="Function to be approximated")
+
 # ╔═╡ 3b475ddd-be05-4c56-9b28-68a808fc6e11
-a_real =SVector{polydegree + 1}(a[1:polydegree + 1]);
+a_real =SVector{polydegree + 1}(values(a));
 
 # ╔═╡ 132a1594-326c-4d48-88ce-b7756656b606
 md" Show B-basis fitting $(@bind is_show_bern_coeffs CheckBox(true))"
@@ -288,7 +274,7 @@ begin
 	standart_basis_bern_monomial_fit_poly = ScaledPolynomials.polyfit(stand_bas,Vector(x),VV[: , sub_monomial_degree + 1])
 	
 	plot(x,VV[: , sub_monomial_degree + 1],label="Bernstein monomial $(sub_monomial_degree)")
-	plot!(x,standart_basis_bern_monomial_fit_poly.(x),label = "Standard basis fit")
+	plot!(x,standart_basis_bern_monomial_fit_poly.(x);plot_common_args...,label = "Standard basis fit")
 end
 
 # ╔═╡ bf5df253-2d64-470b-8592-e93a6bcd144a
@@ -319,7 +305,7 @@ begin
 	
 	!is_show_bern_coeffs || begin 
 		#plot!(ppp,x,fit_res[2], label = "B-basis fit Σbᵢβᵢ" )
-		scatter!(ppp,ber_max_ocations,bern_coeffs, label = " aᵢ values located at B-monomials maxima")
+		scatter!(ppp,ber_max_ocations,bern_coeffs;plot_common_args..., label = " aᵢ values located at B-monomials maxima")
 	end
 	
 	ppp
@@ -390,111 +376,108 @@ Bernstein polynomial optimization  with constraints
 
 """
 
-# ╔═╡ 616b871e-3229-4cb2-a60e-e9044485a330
-@bind  a_f PlutoUI.combine() do Child
-	md"""
-	Coefficients of f(x) function
-	
-	``a_0`` = $(
-		Child(Slider(-3:0.001:3,default=0.3,show_value = true))
-	) \
-	``a_1`` = $(
-		Child(Slider(-3:0.001:3,default=0.1,show_value = true))
-	)\
-	``a_2`` = $(
-		Child(Slider(-3:0.001:3,default=0.2,show_value = true))
-	)\
-	``a_3`` = $(
-		Child(Slider(-3:0.001:3,default=0.2,show_value = true))
-	)
-	"""
-end
+# ╔═╡ 2b112f46-d59a-42aa-b214-4dc6112a4515
+md" Number of real function polynomials coefficients $(@bind N_F Select(3:10 , default = 4))"
+
+# ╔═╡ 6f8071a9-ddce-4e13-8814-b65c2d3f94d4
+@bind a_f CustomPlutoFunctions.multi_values(Slider , ntuple(i->Symbol("a$(i)") , N_F) , default_values=ntuple(_->-3:0.001:3 , N_F) , default = 0.2 , show_value = true , title = "actual function ")
 
 # ╔═╡ 32dccd18-3140-446d-b997-8fd01d0dd359
 md"Add noise $(@bind demo_data_noise Slider(0.0:1e-2:1, default =  0.8, show_value = true))"
 
-# ╔═╡ d66a01ba-6040-4935-b36b-065015a0510c
-@bind  a_lb PlutoUI.combine() do Child
-	md"""
-	Coefficients of f(x) function lower boundary g(x), ``g(x) \le f(x) ``
-	
-	``a_0`` = $(
-		Child(Slider(-3:0.001:3,default=0.1,show_value = true))
-	) \
-	``a_1`` = $(
-		Child(Slider(-3:0.001:3,default=0.1,show_value = true))
-	)\
-	``a_2`` = $(
-		Child(Slider(-3:0.001:3,default=0.1,show_value = true))
-	)\
-	``a_3`` = $(
-		Child(Slider(-3:0.001:3,default=0.1,show_value = true))
-	)
-	"""
+# ╔═╡ 03e2f580-43e2-48d7-8665-670e413af7cf
+begin 
+
+	meas_poly = ScaledPolynomials.BernsteinSymPoly(values(a_f))
+	r = rand(NPOINTS)
+	y_bern_noisy = @. (1.0 + demo_data_noise*r)*meas_poly(x)
+	a_f_vect = [ai for ai in a_f]
 end
 
-# ╔═╡ 68e6ca68-e895-4f4f-a2a0-945422827e22
-@bind  a_ub PlutoUI.combine() do Child
-	md"""
-	Coefficients of f(x) function upper boundary
-	q(x), ``f(x) \le q(x)``
-	
-	``a_0`` = $(
-		Child(Slider(-3:0.001:3,default=0.8,show_value = true))
-	) \
-	``a_1`` = $(
-		Child(Slider(-3:0.001:3,default=0.8,show_value = true))
-	)\
-	``a_2`` = $(
-		Child(Slider(-3:0.001:3,default=0.8,show_value = true))
-	)\
-	``a_3`` = $(
-		Child(Slider(-3:0.001:3,default=0.8,show_value = true))
-	)
-	"""
-end
+# ╔═╡ 77536c35-1f4a-4e39-b11c-96e99b273f0d
+sp_fit = ScaledPolynomials.ScaledPolynomial(ScaledPolynomials.BernsteinSymPoly{N_F,Float64}() , xmin = minimum(x) , xmax=maximum(x));
 
-# ╔═╡ c8f1e2f2-cefb-4009-8c08-2574e1e6846a
-md"Use constraints $(@bind is_constraint CheckBox(false))"
+# ╔═╡ f95b7574-f7d9-44d6-b4c1-bedefbcaad60
+md"""
 
-# ╔═╡ 46a3593e-9653-49e8-8f11-b39b61176897
-begin
-	Bound_Type = ScaledPolynomials.BernsteinSymPoly{length(a_lb),Float64}
-	v_data = ScaledPolynomials.VanderMatrix(x,Bound_Type())
-	a_f_vect = [a_f...]
-	y_bern_noisy = (1.0 .+ demo_data_noise*rand(NPOINTS)).*(v_data*a_f_vect);
-	
-	
-	bound_vander_mat = ScaledPolynomials.VanderMatrix(x,Bound_Type())
-	a_lb_vect = [a_lb...]
-	a_ub_vect = [a_ub...]
-end;
+Coefficients of f(x) function lower and upper boundary
+
+"""
+
+# ╔═╡ f7572427-cff3-4292-9fa8-778cad219c27
+@bind a_bc CustomPlutoFunctions.multi_values(RangeSlider , ntuple(i->Symbol("a$(i-1)") , N_F) , default_values=ntuple(_->-3:0.001:3 ,N_F)  , default = 0:0.001:0.5 , title="boundaries")
 
 # ╔═╡ 5cfef29e-4687-46b2-89d0-97c7579e198e
 md"""
 	Select optimizer $(@bind optimizer Select([ParticleSwarm()=>"Particle swarm",NelderMead()=>"Nelder-Mead",LBFGS()=>"LBFGS"] ))
 	"""
 
-# ╔═╡ 106d13d1-5310-4a9f-a688-778351c56a9f
-begin 
-	fun_optim = (x,_)  -> sum( t->^(t,2) , y_bern_noisy .- bound_vander_mat*x)
-	fun_opt = OptimizationFunction(fun_optim , NoAutoDiff()) 
-	starting_vector =0.5*(  a_ub_vect .+ a_lb_vect )
-	probl = if is_constraint
-	 OptimizationProblem(fun_opt, 
-                            starting_vector,
-                            lb = a_lb_vect, # both min and max of emissivity should 
-                            ub = a_ub_vect) # both min and max should be higher than 
-	else
-			 OptimizationProblem(fun_opt, 
-                            starting_vector) 
-	end
-	a_solve = solve(probl,optimizer)
+# ╔═╡ c8f1e2f2-cefb-4009-8c08-2574e1e6846a
+md"Use constraints $(@bind is_constraint CheckBox(false))"
+
+# ╔═╡ 46a3593e-9653-49e8-8f11-b39b61176897
+begin
+	Bound_Type = ScaledPolynomials.BernsteinSymPoly{N_F , Float64}
+	v_data = ScaledPolynomials.VanderMatrix(x,Bound_Type())
+	#a_f_vect = [a_f...]
+	#y_bern_noisy = (1.0 .+ demo_data_noise*rand(NPOINTS)).*(v_data*a_f_vect);
+
+	a_lb_vect =  [first(r) for r in a_bc]
+	a_ub_vect =  [last(r) for r in a_bc]
+
+
+	#a_lb_vect = [a_lb...]
+	#a_ub_vect = [a_ub...]
 	
+	bound_vander_mat = ScaledPolynomials.VanderMatrix(x,Bound_Type())
+
+end;
+
+# ╔═╡ 4ecd7d82-d6ae-46ef-8e4a-1be8d34d3647
+function make_differenciable_discr(x, y_m , poly) 
+	fun_optim_test(coeffs,_) = begin 
+		s = zero(ScaledPolynomials.eval_with_coeffs(poly , coeffs , first(x)))
+		@inbounds for (i , xi) in enumerate(x)
+			s += (y_m[i] -  ScaledPolynomials.eval_with_coeffs(poly , coeffs , xi))^2
+		end
+		return s
+	end
+
 end
 
+# ╔═╡ a2db8dc8-4456-4dd6-b8b0-31794b7499ee
+starting_vector =0.5*(  a_ub_vect .+ a_lb_vect )
+
+# ╔═╡ db4e9ff8-1bb2-4291-9587-9d7a85a5beba
+begin 
+	fun_optim_test = make_differenciable_discr(x , y_bern_noisy , sp_fit)
+	fun_opt = OptimizationFunction(fun_optim_test , AutoForwardDiff())
+end
+
+# ╔═╡ 106d13d1-5310-4a9f-a688-778351c56a9f
+function solve_proble(fun_opt =fun_opt , starting_vector =starting_vector, is_constraint = is_constraint , lb = a_lb_vect , ub = a_ub_vect  , optimizer = optimizer) 
+	#fun_optim = (x,_)  -> sum( t->^(t,2) , y_bern_noisy .- bound_vander_mat*x)
+	#, AutoForwardDiff()) 
+	
+	a_solve = if is_constraint
+		 probl = OptimizationProblem(fun_opt, 
+	                            starting_vector, nothing,
+	                            lb = lb, # both min and max of emissivity should 
+	                            ub = ub) # both min and max should be higher than 
+			solve(probl,optimizer )
+	else
+		probl = OptimizationProblem(fun_opt, 
+                            starting_vector , nothing) 
+			solve(probl,optimizer , f_abstol = 1e-3)
+	end
+	return a_solve.u
+end
+
+# ╔═╡ ff1f8d8d-e33b-4b44-8beb-c1ea4e732d26
+a_solve = solve_proble(fun_opt , starting_vector , is_constraint , a_lb_vect , a_ub_vect , optimizer)
+
 # ╔═╡ 76c60a39-9d68-4765-b698-7c1943572be8
-begin
+begin 
 	pp_b = scatter(x,y_bern_noisy,label="data",legendcolumn=3) #1
 	
 	bern_coeffs_locations = ScaledPolynomials.bern_max_locations(bound_vander_mat)
@@ -504,13 +487,13 @@ begin
 	scatter!(pp_b,bern_coeffs_locations,a_lb_vect,markercolor=:green,label ="lb coeffs", markersize = 6)
 	plot!(pp_b,x,bound_vander_mat*a_solve,linewidth=3,label = "fitting results")
 	plot!(pp_b,x,bound_vander_mat*a_ub_vect,label="upper bound",linewidth=3,linecolor=:red)
-	scatter!(pp_b,bern_coeffs_locations,a_ub_vect,markercolor=:red,label ="ub coeffs", markersize = 6)
+	scatter!(pp_b,bern_coeffs_locations,a_ub_vect;plot_common_args...,markercolor=:red,label ="ub coeffs", markersize = 6)
 	scatter!(pp_b,bern_coeffs_locations,a_solve,markercolor=:black,markerstype=:diamond,markersize = 8, label = "fitted aᵢ")
 end
 
 # ╔═╡ 6aea3077-0fd9-47ab-8da6-30ef3fc46bda
-begin pretty_table(HTML,hcat(a_f_vect,a_lb_vect,a_solve,a_ub_vect) ,column_labels = ["Data coeffs", "Lower bound", "Fitted coeffs", "Upper bound"], title = "Constraint optimization")
-end
+ pretty_table(HTML,hcat(a_f_vect,a_lb_vect,a_solve,a_ub_vect) ,column_labels = ["Data coeffs", "Lower bound", "Fitted coeffs", "Upper bound"], title = "Constraint optimization")
+
 
 # ╔═╡ 342c4189-1164-4c0f-a4c9-029c8720caea
 if PolyType <: ScaledPolynomials.BernsteinPoly || PolyType <: ScaledPolynomials.BernsteinSymPoly
@@ -534,18 +517,286 @@ begin
 	p_spectra
 end
 
+# ╔═╡ c082ea74-39b4-4dab-92b0-35aed2cabd86
+md" #### Polynomial derivatives"
+
+# ╔═╡ ac89f674-57a1-4560-9c18-e42f502e0c5a
+md" ##### Derivatives with respect to argument"
+
+# ╔═╡ d41acb72-8074-4b87-bafc-b63ef63832d9
+md"""" 
+
+**ScaledPolynomials.jl** supports both analytical and automatic differentiation 
+
+"""
+
+# ╔═╡ 1c0d98f3-8766-4f43-ae3e-fc34bb09513e
+all_polynomial_bases = [last(d) for d in SP.SUPPORTED_POLYNOMIAL_TYPES];
+
+# ╔═╡ 6409fa6d-2b63-49ea-9919-0e180c1e0f53
+@bind selected_bases MultiSelect(all_polynomial_bases)
+
+# ╔═╡ 5330dc7f-ca9b-4368-bab9-55e1a7ddd146
+begin 
+	x_grid = range(-1,1,100)
+	x_grid_scaled = range(-10,20,100)
+end
+
+# ╔═╡ 56fd52ba-3733-47c7-9f13-933e175fddda
+@bind test_N Select(2:10 , default = 4)
+
+# ╔═╡ 06e18f3d-12d9-441a-b2ad-e689dbf5d859
+@bind test_poly_coeffs CustomPlutoFunctions.multi_values(Slider , ntuple(i->"a$i", test_N) , default_values=ntuple(_->-10:1e-1:10 , test_N) , defaults =collect(range(1 , 9 , test_N)) ,  show_value = true , title="coeffs")
+
+# ╔═╡ 28e66036-07a9-4247-9a57-c7810abc51b2
+begin 
+	poly_objs = collect(T(values(test_poly_coeffs))  for T in   selected_bases )
+	poly_bjs_ders = collect( SP.derivative(p) for p in poly_objs   )
+	scaled_polys = collect( SP.ScaledPolynomial(p , xmin = -10.0 , xmax = 20.0) for p in poly_objs   )
+end
+
+# ╔═╡ 31a34e25-646f-45b0-a428-ae775ecb824e
+begin 
+	der_plot = plot()
+	poly_plot = plot()
+	for (i , p) in enumerate(poly_objs)
+		f_der = Base.Fix1(ForwardDiff.derivative , p)
+		f_zyg = Base.Fix1(Zygote.jacobian , p)
+		f_z_der(x) = f_zyg(x) |> first |>first
+		plot!(poly_plot , x_grid , p.(x_grid);plot_common_args ..., label = String(SP.poly_name(p)) )
+		plot!(der_plot , x_grid , f_der.(x_grid) , label =String(SP.poly_name(p))*"FW")
+		plot!(der_plot , x_grid , f_z_der.(x_grid) , label =String(SP.poly_name(p))*"ZG")
+		p_der = poly_bjs_ders[i]
+		scatter!(der_plot , x_grid , p_der.(x_grid) ; plot_common_args... ,  label =String(SP.poly_name(p))*"A")
+	end
+	title!(poly_plot , "Polynomials values ")
+	
+end
+
+# ╔═╡ 97f4d664-ba51-4e89-94dc-c9ac83128046
+title!(der_plot , "Polynomials derivatives \n, A - analytic, FW - forwarddiff , ZG - Zygote")
+
+# ╔═╡ 9b0d584f-804c-4d58-99b3-9a5fb5d12e10
+md"""
+
+#### Derivatives with respect to polynomials coefficients 
+
+Polynomial object strores coefficients together with their type in `MVector` , thus it cannot be used in type promotion AD backend like ForwardDiff, however `ScaledPolynomials` package has a method `eval_with_coeffs(p, new_coeffs, x)`  , this methods ignores polynomial own coefficients and promotes the output type to `new_coeffs` vector eltype. 
+
+"""
+
+# ╔═╡ d243e841-bfc0-4515-8c48-8c242d7073f5
+function df(poly , coeffs) 
+	dp(x) =  ForwardDiff.gradient( c->SP.eval_with_coeffs(poly , c , x) , coeffs)
+end
+
+# ╔═╡ b32e7bc6-3d8f-42a1-8cac-809678a0ce9f
+f = df(poly_objs[1] , [1.0 , 2.3 , 4.5 , 7.8])
+
+# ╔═╡ 9b6c17b6-a980-4ba2-9a96-c2da7e4ee1ec
+ForwardDiff.gradient(c->SP.eval_with_coeffs())
+
+# ╔═╡ e98a4213-f05f-42c1-a3d1-612cce22abad
+ begin 
+	 df_a = Base.Fix1(ScaledPolynomials.coefficient_gradient , poly_objs[1])
+	 
+	 plot(x_grid , df_a.(x_grid))
+ end
+
+# ╔═╡ 192ceeef-d5c5-4786-9153-9151727de8df
+df_a.(x_grid)
+
+# ╔═╡ 88d63216-f8dc-454f-be8c-874119538d69
+begin 
+	ggg = zeros(4)
+	SP.coefficient_gradient!(ggg , poly_objs[1] , 1.2)
+end
+
+# ╔═╡ 07adaccb-38d3-4d71-843f-f2ab2d34f5c8
+@benchmark SP.coefficient_gradient!($ggg , $poly_objs[1] , 1.2)
+
+# ╔═╡ cd33ce99-d605-47eb-ac16-3852bccc9631
+@benchmark SP.coefficient_gradient($poly_objs[1] , 1.2)
+
+# ╔═╡ 8d10abd9-6122-442e-9132-bad68c149c2c
+SP.coefficient_jacobian(poly_objs[1] , SVector((2.3 , 4.5 , 7.8 , 9.9 , 10.1)))
+
+# ╔═╡ e7728d14-43bc-4c9e-b64f-69f5e0dcea55
+SP.coefficient_jacobian(poly_objs[1] , [2.3 , 4.5 , 7.8 , 9.9 , 10.1])
+
+# ╔═╡ 28bc39bc-44be-464e-8ed1-da420e269103
+SP.vander(poly_objs[1] , SVector((2.3 , 4.5 , 7.8 , 9.9 , 10.1)))
+
+# ╔═╡ 9d616ba5-1624-4fd7-a114-e63448fdc302
+@benchmark SP.coefficient_jacobian($poly_objs[1] , [2.3 , 4.5 , 7.8 , 9.9 , 10.1])
+
+# ╔═╡ a57f5e3c-94f1-489c-a09a-2511384a0eea
+@benchmark SP.vander($poly_objs[1] , [2.3 , 4.5 , 7.8 , 9.9 , 10.1])
+ 
+
+# ╔═╡ deddfeed-dac1-47dd-a2aa-67b16156905f
+md"""
+
+As an example of more complicated differentiation lets calculate the jacobian of finite difference Crank-Nicolson scheme step for temperature dependent physical properties 
+
+Stencile has the following form:
+
+``-\frac{1}{2}F_n^kT^{k+1}_{n+1} + T^{k+1}_n (1 + F_n^m ) -\frac{1}{2} F_n^kT^{k+1}_{n-1} =\frac{1}{2}F_n^k T^{k}_{n+1} +  T^{k}_n(1 -  F_n^k) + \frac{1}{2}F_n^kT^{k}_{n-1}+`` 
+
+``+F_{n}^k \phi_{n}^k (T^{k}_{n-1} - T^{k}_{n+1})^2``
+
+``F_n^k =\frac{ \alpha_n^k\Delta t }{\Delta x^2}`` - Fourier number,  ``\alpha_n^k `` - thermal diffusivity
+
+``\phi_n^k = \frac{(\frac{d\lambda}{dT})_n^k}{4\lambda_n^k}`` - nonlinear part
+
+In matrix form
+
+``C^{k}\vec{T}^{k+1} = N^k\vec{T}^k + \vec{b}^k``
+
+
+``{C}^k = [
+\matrix{
+1 + F_{1}^k & - \frac{1}{2}F_{1}^k & 0 & \cdots & 0 \cr
+-\frac{1}{2}F_{2}^k & 1 + F_{2}^k & -\frac{1}{2}F_{2}^k & \cdots & 0 \cr
+0 & -\frac{1}{2}F_{3}^k & 1 + F_{3}^k & \cdots & 0 \cr
+\vdots & \vdots & \vdots & \ddots & -\frac{1}{2}F_{N-1}^k \cr
+0 & 0 & 0 & -\frac{1}{2}F_{N}^k & 1 + F_{N}^k
+}
+]``
+
+and
+
+``N^k = [
+\matrix{
+1 - F_{1}^k & \frac{1}{2}F_{1}^k & 0 & \cdots & 0 \cr
+\frac{1}{2}F_{2}^k & 1 - F_{2}^k & \frac{1}{2}F_{2}^k & \cdots & 0 \cr
+0 & \frac{1}{2}F_{3}^k & 1 - F_{3}^k & \cdots & 0 \cr
+\vdots & \vdots & \vdots & \ddots & \frac{1}{2}F_{N-1}^k \cr
+0 & 0 & 0 & \frac{1}{2}F_{N}^k & 1 - F_{N}^k
+}
+]
+``
+
+"""
+
+# ╔═╡ 848476a4-56e2-459a-bb01-b198e28f2357
+begin 
+	heat_capacity = SP.ScaledPolynomial(SP.BernsteinSymPoly( 2700.0 .*(800.0 , 
+															   1000.0 , 1100.0 , 
+															 1100.0 , 1100.0)) , xmin = 0.0 , xmax = 1500.0)
+	thermal_conductivity = SP.ScaledPolynomial(SP.BernsteinSymPoly( (20.0 , 17.0 , 12.0 , 10.0 , 9.0 , 8.0 , 6.3) ) , xmin = 0.0 , xmax = 1500.0)
+	dlam = SP.derivative(thermal_conductivity)
+	α_T(t) =thermal_conductivity(t) / heat_capacity(t)
+end
+
+# ╔═╡ 3dac3b72-e4b4-4157-a4fc-a85044d35ace
+begin 
+	t_range = range(0 , 1500 , 1000)
+	plot( t_range, 1e-2 * heat_capacity.(t_range) / 2700; plot_common_args... , label  = "Cp ⋅ 10^{-2}")
+	plot!( t_range, thermal_conductivity.(t_range); plot_common_args... , label  = "λ")
+	plot!( t_range, 1e6*α_T.(t_range); plot_common_args... ,  label  = "α⋅ 10^{6}")
+end 
+
+# ╔═╡ 57a3aa69-1df4-449d-a37b-2a8699326dea
+function compute_F_phi(tk::AbstractVector{T} , λ , dλ , C , Δt , Δx) where T
+	f = T(Δt/(Δx * Δx))
+	lt =@. λ(tk)
+	F = @.  f * lt/C(tk)
+	ϕ = @. 0.25 * dλ(tk)/lt
+	return (F , ϕ)
+end
+
+# ╔═╡ c71242fc-c32f-43b9-a8ed-7de061cb047d
+function CN_step(tk::SVector{P, TS} , λ , C , dλ , T_left::T1, T_right::T2;   Δt = 1e-2 , Δx =                 1e-5) where {P,TS , T1 , T2}
+    T = promote_type(TS , T1 , T2)
+    
+	(F , ϕ) = compute_F_phi(tk , λ , dλ , C , Δt , Δx)
+	tk_l = popfirst(F)
+	tk_u = pop(F)
+    
+    zeroT = zero(T)
+    oneT = one(T)
+    halfT = T(0.5)
+    
+    d_C  = oneT .+ F
+    dl_C = (-halfT) .* tk_l         # F[2:N]
+    du_C = (-halfT) .* tk_u        # F[1:N-1]
+
+    #@show typeof(dl_C)
+    #@show typeof(d_C)
+
+    d_C  = setindex(d_C,  oneT,  1)
+    du_C = setindex(du_C, zeroT, 1)
+
+    d_N  = oneT .- F
+    dl_N = halfT .* tk_l
+    du_N = halfT .* tk_u
+    
+    #C_mat = Tridiagonal(dl_C, d_C, du_C) unfortunatel y this doesnt work coz of static vector typing 
+    #N = Tridiagonal(dl_N, d_N, du_N)
+
+    C_mat = Tridiagonal(Vector(dl_C), Vector(d_C), Vector(du_C))
+    N_mat = Tridiagonal(Vector(dl_N), Vector(d_N), Vector(du_N))
+
+
+    idx   = SVector{P-2}(2:(P-1))
+    b_mid = @. F[idx] * ϕ[idx] * (tk[idx .- 1] - tk[idx .+ 1])^2
+    b_vec = vcat(SVector(zeroT), b_mid, SVector(zeroT))
+
+    
+    rhs = SVector{P, T}(N_mat * tk + b_vec)
+
+    
+    #rhs = N_mat * tk
+    rhs = setindex(rhs, T(T_left),  1)
+    rhs = setindex(rhs, T(T_right), P)
+
+    return C_mat \ rhs
+end
+
+# ╔═╡ 06144962-023f-4549-80c2-cabeeb1e5da3
+begin 
+tk = @SVector [300.0, 320.0, 450.0, 320.0, 300.0]
+u_meas = [305.0 , 297.0]
+# 1. State Jacobian J_T (P × P)
+J_t = ForwardDiff.jacobian(t -> CN_step(t, thermal_conductivity, heat_capacity, dlam, 300.0, 400.0), tk)
+
+
+# 3. Boundary input Jacobian J_u (P × 2)
+J_u = ForwardDiff.jacobian(
+    u -> CN_step(tk,  thermal_conductivity, heat_capacity, dlam,  u[1], u[2]),
+    u_meas
+)
+	
+end
+
+# ╔═╡ d9139b78-7506-491c-aa50-e34824647856
+J_t * transpose(J_t)
+
+# ╔═╡ 9d197f9f-fcca-4eb0-a0a1-1898bdccbd17
+J_u
+
+# ╔═╡ 9d880f01-6b60-4ba8-9de6-bbe9af3fd5ed
+@benchmark ForwardDiff.jacobian(t -> CN_step(t, $thermal_conductivity, $heat_capacity, $dlam, 300.0, 400.0), $tk)
+
+# ╔═╡ f3c59944-835a-4c4d-a341-54c6cacbba70
+@benchmark CN_step($tk, $thermal_conductivity, $heat_capacity, $dlam, 300.0, 400.0)
+
 # ╔═╡ Cell order:
-# ╟─d20e7502-fa03-4448-84f4-dc46acf52c9b
-# ╟─14fe8399-7d59-4382-bc53-6e9ae4c05a8c
+# ╠═d20e7502-fa03-4448-84f4-dc46acf52c9b
+# ╠═14fe8399-7d59-4382-bc53-6e9ae4c05a8c
+# ╠═24becef7-fcad-47a8-8d89-d8641a31738b
+# ╠═04cafd89-4250-4a12-a370-b381b5ede2b7
+# ╠═a9906b0b-2462-46f8-81da-d82bd3ef3265
 # ╟─f240500d-1198-49f7-b043-beea86a248c7
 # ╟─c8102be0-6f8f-406e-9f18-45f462116602
-# ╟─381fd867-f404-40e5-a270-ae98f50bf9b5
+# ╠═381fd867-f404-40e5-a270-ae98f50bf9b5
 # ╟─1b15f3f8-fd8e-43c5-8c21-0b6fca139427
 # ╟─81edb295-c20f-47a9-8a6f-d21e475df6a9
 # ╟─0dbf180e-8b27-4be7-8747-e424f37e2e50
 # ╟─a6381315-af21-4117-beed-6e3f7b8b8ca9
-# ╟─c6dfdffe-8dd7-4264-9b75-c435c5bbf941
-# ╟─3b475ddd-be05-4c56-9b28-68a808fc6e11
+# ╠═c6dfdffe-8dd7-4264-9b75-c435c5bbf941
+# ╠═3b475ddd-be05-4c56-9b28-68a808fc6e11
 # ╟─e243649b-b920-4ca3-b2f3-6e9b5ada13c9
 # ╟─7d6bf89c-4a52-4ed3-93ba-08c9f972c7a4
 # ╟─52c7978a-c51b-40ac-9604-0485ff469141
@@ -557,11 +808,12 @@ end
 # ╟─9aad3160-fb56-4407-bdb7-f969d2b982a3
 # ╟─54e44992-423e-4ebb-92e6-2af89b52e7f7
 # ╟─bb55121f-9e67-446d-bf4f-4fc3dfe48062
-# ╟─3280488d-efef-4833-ae37-6ea534f50df4
+# ╠═3280488d-efef-4833-ae37-6ea534f50df4
 # ╟─facb5dae-3ee9-4380-8c92-0e94c93c84bc
 # ╟─14ef768c-7039-4f34-862d-f58acf89e7d6
 # ╟─0b00c857-aeb8-47ee-a9c2-b94fc32e9fb3
-# ╟─56554cd8-e858-43d8-b6ef-7593d044920c
+# ╟─9b739a11-d8db-4ac5-8ca0-3c564f171431
+# ╟─26c7cb69-1f1d-4d53-a8b9-62b25619f440
 # ╟─132a1594-326c-4d48-88ce-b7756656b606
 # ╟─c0418e2e-a6b6-4af5-a639-6d13952c88de
 # ╟─7e1bcb20-a71a-4e9b-b797-dea6922f4cf8
@@ -576,15 +828,57 @@ end
 # ╟─7dfbac39-8e1b-4d88-830f-d18d94ed5e1b
 # ╟─9ddf624d-1e9f-41d9-9dd3-743a2730e89a
 # ╟─a842e84c-2566-4ef2-8801-2dcd489e2f37
-# ╟─616b871e-3229-4cb2-a60e-e9044485a330
+# ╟─2b112f46-d59a-42aa-b214-4dc6112a4515
+# ╟─6f8071a9-ddce-4e13-8814-b65c2d3f94d4
 # ╟─32dccd18-3140-446d-b997-8fd01d0dd359
-# ╟─d66a01ba-6040-4935-b36b-065015a0510c
+# ╟─03e2f580-43e2-48d7-8665-670e413af7cf
+# ╟─77536c35-1f4a-4e39-b11c-96e99b273f0d
+# ╟─f95b7574-f7d9-44d6-b4c1-bedefbcaad60
+# ╟─f7572427-cff3-4292-9fa8-778cad219c27
 # ╟─76c60a39-9d68-4765-b698-7c1943572be8
-# ╟─68e6ca68-e895-4f4f-a2a0-945422827e22
+# ╟─5cfef29e-4687-46b2-89d0-97c7579e198e
 # ╟─c8f1e2f2-cefb-4009-8c08-2574e1e6846a
 # ╟─6aea3077-0fd9-47ab-8da6-30ef3fc46bda
-# ╟─46a3593e-9653-49e8-8f11-b39b61176897
-# ╟─5cfef29e-4687-46b2-89d0-97c7579e198e
-# ╟─106d13d1-5310-4a9f-a688-778351c56a9f
-# ╟─342c4189-1164-4c0f-a4c9-029c8720caea
-# ╟─8e492f7d-b959-4635-b524-feb48ba5f139
+# ╠═46a3593e-9653-49e8-8f11-b39b61176897
+# ╠═4ecd7d82-d6ae-46ef-8e4a-1be8d34d3647
+# ╠═a2db8dc8-4456-4dd6-b8b0-31794b7499ee
+# ╠═db4e9ff8-1bb2-4291-9587-9d7a85a5beba
+# ╠═ff1f8d8d-e33b-4b44-8beb-c1ea4e732d26
+# ╠═106d13d1-5310-4a9f-a688-778351c56a9f
+# ╠═342c4189-1164-4c0f-a4c9-029c8720caea
+# ╠═8e492f7d-b959-4635-b524-feb48ba5f139
+# ╟─c082ea74-39b4-4dab-92b0-35aed2cabd86
+# ╟─ac89f674-57a1-4560-9c18-e42f502e0c5a
+# ╟─d41acb72-8074-4b87-bafc-b63ef63832d9
+# ╟─1c0d98f3-8766-4f43-ae3e-fc34bb09513e
+# ╟─6409fa6d-2b63-49ea-9919-0e180c1e0f53
+# ╟─28e66036-07a9-4247-9a57-c7810abc51b2
+# ╟─5330dc7f-ca9b-4368-bab9-55e1a7ddd146
+# ╠═56fd52ba-3733-47c7-9f13-933e175fddda
+# ╟─06e18f3d-12d9-441a-b2ad-e689dbf5d859
+# ╠═31a34e25-646f-45b0-a428-ae775ecb824e
+# ╠═97f4d664-ba51-4e89-94dc-c9ac83128046
+# ╟─9b0d584f-804c-4d58-99b3-9a5fb5d12e10
+# ╠═d243e841-bfc0-4515-8c48-8c242d7073f5
+# ╠═b32e7bc6-3d8f-42a1-8cac-809678a0ce9f
+# ╠═9b6c17b6-a980-4ba2-9a96-c2da7e4ee1ec
+# ╠═e98a4213-f05f-42c1-a3d1-612cce22abad
+# ╠═192ceeef-d5c5-4786-9153-9151727de8df
+# ╠═88d63216-f8dc-454f-be8c-874119538d69
+# ╠═07adaccb-38d3-4d71-843f-f2ab2d34f5c8
+# ╠═cd33ce99-d605-47eb-ac16-3852bccc9631
+# ╠═8d10abd9-6122-442e-9132-bad68c149c2c
+# ╠═e7728d14-43bc-4c9e-b64f-69f5e0dcea55
+# ╠═28bc39bc-44be-464e-8ed1-da420e269103
+# ╠═9d616ba5-1624-4fd7-a114-e63448fdc302
+# ╠═a57f5e3c-94f1-489c-a09a-2511384a0eea
+# ╠═deddfeed-dac1-47dd-a2aa-67b16156905f
+# ╠═848476a4-56e2-459a-bb01-b198e28f2357
+# ╠═3dac3b72-e4b4-4157-a4fc-a85044d35ace
+# ╠═c71242fc-c32f-43b9-a8ed-7de061cb047d
+# ╠═57a3aa69-1df4-449d-a37b-2a8699326dea
+# ╠═06144962-023f-4549-80c2-cabeeb1e5da3
+# ╠═d9139b78-7506-491c-aa50-e34824647856
+# ╠═9d197f9f-fcca-4eb0-a0a1-1898bdccbd17
+# ╠═9d880f01-6b60-4ba8-9de6-bbe9af3fd5ed
+# ╠═f3c59944-835a-4c4d-a341-54c6cacbba70
