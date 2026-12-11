@@ -625,7 +625,7 @@ SP.coefficient_jacobian(poly_objs[1] , SVector((2.3 , 4.5 , 7.8 , 9.9 , 10.1)))
 SP.coefficient_jacobian(poly_objs[1] , [2.3 , 4.5 , 7.8 , 9.9 , 10.1])
 
 # ╔═╡ 28bc39bc-44be-464e-8ed1-da420e269103
-SP.vander(poly_objs[1] , SVector((2.3 , 4.5 , 7.8 , 9.9 , 10.1)))
+@benchmark SP.vander($poly_objs[1] , $(SVector((2.3 , 4.5 , 7.8 , 9.9 , 10.1))))
 
 # ╔═╡ 9d616ba5-1624-4fd7-a114-e63448fdc302
 @benchmark SP.coefficient_jacobian($poly_objs[1] , [2.3 , 4.5 , 7.8 , 9.9 , 10.1])
@@ -854,10 +854,10 @@ J_u
 # ╟─6409fa6d-2b63-49ea-9919-0e180c1e0f53
 # ╟─28e66036-07a9-4247-9a57-c7810abc51b2
 # ╟─5330dc7f-ca9b-4368-bab9-55e1a7ddd146
-# ╠═56fd52ba-3733-47c7-9f13-933e175fddda
+# ╟─56fd52ba-3733-47c7-9f13-933e175fddda
 # ╟─06e18f3d-12d9-441a-b2ad-e689dbf5d859
-# ╠═31a34e25-646f-45b0-a428-ae775ecb824e
-# ╠═97f4d664-ba51-4e89-94dc-c9ac83128046
+# ╟─31a34e25-646f-45b0-a428-ae775ecb824e
+# ╟─97f4d664-ba51-4e89-94dc-c9ac83128046
 # ╟─9b0d584f-804c-4d58-99b3-9a5fb5d12e10
 # ╠═d243e841-bfc0-4515-8c48-8c242d7073f5
 # ╠═b32e7bc6-3d8f-42a1-8cac-809678a0ce9f
@@ -872,7 +872,7 @@ J_u
 # ╠═28bc39bc-44be-464e-8ed1-da420e269103
 # ╠═9d616ba5-1624-4fd7-a114-e63448fdc302
 # ╠═a57f5e3c-94f1-489c-a09a-2511384a0eea
-# ╠═deddfeed-dac1-47dd-a2aa-67b16156905f
+# ╟─deddfeed-dac1-47dd-a2aa-67b16156905f
 # ╠═848476a4-56e2-459a-bb01-b198e28f2357
 # ╠═3dac3b72-e4b4-4157-a4fc-a85044d35ace
 # ╠═c71242fc-c32f-43b9-a8ed-7de061cb047d
